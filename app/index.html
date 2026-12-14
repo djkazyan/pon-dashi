@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ポン出し</title>
-<link rel="stylesheet" href="style.css?v=0.12.1">
+<link rel="stylesheet" href="style.css?v=0.12.2">
 </head>
 <body>
 <div class="app" id="app">
@@ -12,7 +12,7 @@
   <header class="topbar">
     <div class="brand">
       <span class="brand-name">ポン出し</span>
-      <span class="brand-ver" id="appVersion" data-version="0.12.1">Ver. 0.12.1</span>
+      <span class="brand-ver" id="appVersion" data-version="0.12.2">Ver. 0.12.2</span>
       <button type="button" class="btn btn-small update-btn" id="updateBtn" hidden>新しい版があります</button>
       <input type="text" class="show-name" id="showName" aria-label="イベント名" maxlength="60" spellcheck="false">
       <button type="button" class="logo-btn" id="eventLogoBtn" title="イベントロゴ（映像出力で使う画像）を選ぶ" hidden><img id="eventLogoBtnImg" alt=""><span id="eventLogoBtnText">ロゴ</span></button>
@@ -191,6 +191,7 @@
           <button type="button" class="btn btn-small" id="gainReset">微調整を戻す</button>
         </div>
         <button type="button" class="toggle" id="autoGainToggle" aria-pressed="true">オートゲイン（本編と BGM の音量をそろえる）</button>
+        <button type="button" class="toggle" id="gainCapToggle" aria-pressed="true">割れ防止（ピーク −1 dB まで）</button>
         </div>
       </div>
       <div class="detail-group fold" id="vocalGroup">
@@ -360,6 +361,7 @@
       </div>
       <p class="modal-note">映像付きの曲（MP4 など）の映像やロゴを、外部モニターに出します。音はいつもどおり「出力」から出ます。切り替えはすべて2秒のフェードです。</p>
       <label class="video-field"><span>出力先</span><select id="videoTarget" class="select"></select></label>
+      <p class="modal-note">「この画面」を選ぶと、右下に大きさを変えられるウィンドウで出します（ダブルクリックで全画面、Esc で戻る）。</p>
       <div class="logo-sec">
         <div class="logo-title">イベントロゴ<span class="logo-help">上の「自動／黒／イベント／グループ」の「イベント」で出します</span></div>
         <div class="logo-row">
@@ -402,6 +404,10 @@
         <span class="cd-count" id="cdCount"></span>
       </div>
       <ul class="cd-list" id="cdList"></ul>
+      <div class="cd-pick">
+        <label class="seg-label" for="cdDest">取り込み先</label>
+        <select class="select select-small" id="cdDest"></select>
+      </div>
       <button type="button" class="toggle" id="cdNewGroup" aria-pressed="true">新しいグループ（CDの名前）に入れる</button>
       <p class="modal-note" id="cdNote">曲はアプリの中にコピーします。取り込めた曲から、すぐ再生できます。取り込みが終われば CD を出して大丈夫です。</p>
       <p class="cd-progress" id="cdProgress" hidden></p>
@@ -467,11 +473,11 @@
   </div>
 </div>
 
-<script src="cue-engine.js?v=0.12.1"></script>
-<script src="store.js?v=0.12.1"></script>
-<script src="audio-engine.js?v=0.12.1"></script>
-<script src="backup.js?v=0.12.1"></script>
-<script src="key-detect.js?v=0.12.1"></script>
-<script src="app.js?v=0.12.1"></script>
+<script src="cue-engine.js?v=0.12.2"></script>
+<script src="store.js?v=0.12.2"></script>
+<script src="audio-engine.js?v=0.12.2"></script>
+<script src="backup.js?v=0.12.2"></script>
+<script src="key-detect.js?v=0.12.2"></script>
+<script src="app.js?v=0.12.2"></script>
 </body>
 </html>

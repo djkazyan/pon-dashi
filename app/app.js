@@ -15,7 +15,7 @@
   var SEEK_SMALL = 10;          // ←→ キーと「10秒」ボタンで動かす秒数
   var SEEK_LARGE = 60;          // Shift+←→ と「1分」ボタンで動かす秒数
   var ASK_OUTPUTS = '__ask';    // 出力の選択肢「ほかの出力デバイスを表示…」
-  var APP_VERSION = '0.12.1'; // index.html の版と違えば、古いファイルが読み込まれている
+  var APP_VERSION = '0.12.2'; // index.html の版と違えば、古いファイルが読み込まれている
   var AUDIO_EXT = /\.(wav|wave|mp3|m4a|aac|flac|ogg|oga|opus|aif|aiff|mp4|m4v|mov)$/i;
   var MARKER_DELAY_MAX = 10;    // マーカーから次の曲までの最大秒数
   var LOUD_TARGET = -11;       // オートゲインの目標（LUFS）
@@ -246,9 +246,22 @@
   // リミッター・コンプは一切使わない純粋なゲイン調整（上げた結果ピークを超えても抑えない）。
   var autoGainOn = true;
 
+  // 割れ防止：自動で上げる時は、ピークがこの値を超えるところまでは上げない（下げるのはそのまま）
+  var PEAK_CEIL = -1;
+  var gainCapOn = true;
+
+  function autoGainDb(loud) {
+    if (!loud || loud.lufs == null || !isFinite(loud.lufs)) return { db: 0, capped: false };
+    var want = LOUD_TARGET - loud.lufs;
+    var db = want;
+    if (gainCapOn && want > 0 && loud.peakDb != null && isFinite(loud.peakDb)) db = Math.min(want, Math.max(0, PEAK_CEIL - loud.peakDb));
+    return { db: Math.round(db * 10) / 10, capped: db < want - 0.05, want: Math.round(want * 10) / 10 };
+  }
+
   function autoGainInfo(t) {
     if (!t || !t.loud || t.loud.lufs == null || !isFinite(t.loud.lufs)) return { db: 0, measured: !!(t && t.loud) };
-    return { db: Math.round((LOUD_TARGET - t.loud.lufs) * 10) / 10, measured: true };
+    var g = autoGainDb(t.loud);
+    return { db: g.db, capped: g.capped, want: g.want, measured: true };
   }
 
   function trackGainDb(t) {
@@ -389,8 +402,12 @@
     var r = rangeOf(t);
     if (sec < r.start || sec > r.end) { toast('マーカーは再生範囲の中に打ってください'); render(); return; }
     t.marker = Math.round(sec * 10) / 10;
-    // 再生中の曲に打ち直したら、まだ来ていない位置なら効くようにする
-    if (current && current.trackId === t.id) current.markerDone = audio.position(current.voice) >= markerFireAt(t);
+    // 再生中の曲に打ち直した時：まだ来ていない位置なら効くようにする。
+    // 今の位置（かそれより前）に打ったマーカーは、この再生では効かせない（押した瞬間に次の曲が出る事故を防ぐ）
+    if (current && current.trackId === t.id) {
+      var pos = audio.position(current.voice);
+      current.markerDone = t.marker <= pos + 0.15 || pos >= markerFireAt(t);
+    }
     afterChange();
   }
 
@@ -1465,7 +1482,8 @@
       note.appendChild(document.createTextNode(line));
       note.appendChild(document.createElement('br'));
       if (!autoGainOn) note.appendChild(document.createTextNode('オートゲインは切っています'));
-      else note.appendChild(document.createTextNode('自動 ' + fmtDb(a.db) + '（目標 ' + String(LOUD_TARGET).replace('-', '−') + ' LUFS）'));
+      else note.appendChild(document.createTextNode('自動 ' + fmtDb(a.db) + '（目標 ' + String(LOUD_TARGET).replace('-', '−') + ' LUFS）' +
+        (a.capped ? '　割れないよう ' + fmtDb(a.want) + ' → ' + fmtDb(a.db) + ' におさえています' : '')));
       var total = trackGainDb(t);
       if (t.loud.peakDb != null && t.loud.peakDb + total > 0) {
         note.appendChild(document.createElement('br'));
@@ -1483,6 +1501,18 @@
     var tg = $('autoGainToggle');
     tg.setAttribute('aria-pressed', String(autoGainOn));
     tg.disabled = locked;
+    var cg = $('gainCapToggle');
+    cg.setAttribute('aria-pressed', String(gainCapOn));
+    cg.disabled = locked || !autoGainOn;
+  }
+
+  function setGainCap(on) {
+    gainCapOn = !!on;
+    saveSetting('gainCap', gainCapOn ? '1' : '0');
+    if (current) applyGainToCurrent(tracks.get(current.trackId));
+    if (bgmNow && bgmNow.voice) bgmAudio.setTrim(bgmNow.voice, dbToGain(bgmGainDb(bgmTracks.get(bgmNow.trackId))));
+    render();
+    toast(gainCapOn ? '割れ防止を入れました（ピークが −1 dB を超えるところまでは上げません）' : '割れ防止を切りました（目標の音量まで上げます。割れることがあります）');
   }
 
   function setGainAdj(t, db) {
@@ -2117,7 +2147,8 @@
       e.target.blur();
       if (!t || locked) return;
       t.markerDelay = Math.max(0, Math.min(MARKER_DELAY_MAX, Number(e.target.value) || 0));
-      if (current && current.trackId === t.id) current.markerDone = audio.position(current.voice) >= markerFireAt(t);
+      // 秒数を変えても、効かないことにした再生はそのまま
+      if (current && current.trackId === t.id && !current.markerDone) current.markerDone = audio.position(current.voice) >= markerFireAt(t);
       afterChange();
     });
     $('markerNow').addEventListener('click', function (e) {
@@ -2151,6 +2182,8 @@
     $('gainReset').addEventListener('click', function (e) { e.currentTarget.blur(); var t = selectedTrack(); if (t) setGainAdj(t, 0); });
     $('autoGainToggle').addEventListener('click', function (e) { e.currentTarget.blur(); if (!locked) setAutoGain(!autoGainOn); });
     autoGainOn = loadSetting('autoGain', '1') !== '0';
+    $('gainCapToggle').addEventListener('click', function (e) { e.currentTarget.blur(); if (!locked) setGainCap(!gainCapOn); });
+    gainCapOn = loadSetting('gainCap', '1') !== '0';
     $('vocalFoldHead').addEventListener('click', function () { toggleFold('vocal'); });
     $('cueText').addEventListener('input', function (e) {
       var t = selectedId && tracks.get(selectedId);
@@ -2916,7 +2949,9 @@
       var sel = $('videoTarget');
       sel.textContent = '';
       var opts = [['', '出さない']].concat(list.map(function (d) {
-        return [String(d.id), (d.primary ? 'この画面（メイン）' : '画面 ' + d.index) + '　' + d.width + '×' + d.height];
+        // ポン出しを開いている画面は、全画面にせずウィンドウで出す（ソフトを触れなくならないように）
+        if (d.here) return [String(d.id), 'この画面（ウィンドウで出す）　' + d.width + '×' + d.height];
+        return [String(d.id), '画面 ' + d.index + (d.primary ? '（メイン）' : '') + '　' + d.width + '×' + d.height + '（全画面）'];
       })).concat([['preview', '小さいウィンドウで試す']]);
       opts.forEach(function (o) {
         var op = document.createElement('option');
@@ -4001,9 +4036,9 @@
     render();
   }
 
-  function importBgm(items) {
+  function importBgm(items, listId, quiet) {
     if (locked) { toast('本番ロック中はBGMを変更できません'); return; }
-    var list = bgmList();
+    var list = bgmList(listId);
     if (!list) return;
     var files = items.filter(function (it) { return isAudioFile(it.file); });
     if (!files.length) { toast('取り込める音声ファイルがありませんでした'); return; }
@@ -4019,10 +4054,10 @@
       list.trackIds.push(id);
       saveFile(id, it.file);
     });
-    bgmSelected = list.trackIds[list.trackIds.length - files.length];
+    if (list.id === bgmListId) bgmSelected = list.trackIds[list.trackIds.length - files.length];
     saveBgm();
     render();
-    toast('「' + list.name + '」に' + files.length + '曲追加しました');
+    if (!quiet) toast('「' + list.name + '」に' + files.length + '曲追加しました');
     measureBgmSoon();
   }
 
@@ -4030,7 +4065,7 @@
   // 本編と同じく、曲ごとのラウドネスを一度だけ測り、目標に合わせて曲全体のゲインだけを調整する
   function bgmGainDb(t) {
     if (!autoGainOn || !t || !t.loud || t.loud.lufs == null) return 0;
-    return Math.round((LOUD_TARGET - t.loud.lufs) * 10) / 10;
+    return autoGainDb(t.loud).db;
   }
 
   function measureBgmBuffer(t, buffer) {
@@ -4478,7 +4513,7 @@
   // ---------- 音楽CDから取り込む（Mac のアプリ版のみ、Ver. 0.10.1） ----------
   // macOS は音楽CDを「1 曲名.aiff」というファイルとして見せるので、それを1曲ずつ読んでアプリの中にコピーする。
   // CDから直接は鳴らさない（回り出しの遅れ・読み取りエラーで本番に音が途切れないように）。
-  var cdData = { cds: [], index: 0, checked: {}, state: {}, newGroup: true };
+  var cdData = { cds: [], index: 0, checked: {}, state: {}, newGroup: true, dest: 'main' };
   var cdJob = null; // 取り込み中 { cancel }
 
   function cdAvailable() { return !!(window.ponNative && window.ponNative.cd); }
@@ -4489,6 +4524,8 @@
 
   function openCdDialog() {
     $('cdBackdrop').hidden = false;
+    // BGM のタブを見ている時に開いたら、取り込み先は今の BGM リストにしておく
+    if (!cdJob) cdData.dest = bgmView && bgmList() ? 'bgm:' + bgmListId : 'main';
     if (!cdJob) { $('cdProgress').hidden = true; $('cdProgress').textContent = ''; }
     if (!cdJob) scanCd();
     else renderCd();
@@ -4554,6 +4591,14 @@
         list.appendChild(item);
       });
     }
+    var dest = $('cdDest');
+    dest.textContent = '';
+    addOption(dest, 'main', '本編の曲リスト');
+    bgmLists.forEach(function (l) { addOption(dest, 'bgm:' + l.id, 'BGM：' + l.name); });
+    if (cdData.dest !== 'main' && !bgmList(cdData.dest.slice(4))) cdData.dest = 'main';
+    dest.value = cdData.dest;
+    dest.disabled = busy;
+    $('cdNewGroup').hidden = cdData.dest !== 'main';
     $('cdNewGroup').setAttribute('aria-pressed', String(cdData.newGroup));
     $('cdNewGroup').textContent = '新しいグループ' + (cd ? '「' + cd.name + '」' : '（CDの名前）') + 'に入れる';
     $('cdNewGroup').disabled = busy;
@@ -4580,7 +4625,9 @@
     var todo = cd.tracks.filter(function (t) { return cdData.checked[t.file]; });
     if (!todo.length) return;
     var job = cdJob = { cancel: false };
-    var groupName = cdData.newGroup ? cd.name : null;
+    var toBgm = cdData.dest !== 'main' ? cdData.dest.slice(4) : null;
+    if (toBgm && locked) { toast('本番ロック中はBGMを変更できません'); return; }
+    var groupName = !toBgm && cdData.newGroup ? cd.name : null;
     var done = 0, failed = 0, i = 0;
     $('cdProgress').hidden = false;
     renderCd();
@@ -4593,7 +4640,8 @@
       window.ponNative.cd.read(cd.dir, t.file).then(function (bytes) {
         var name = cdTrackName(t.file) + '.aiff';
         var file = new File([bytes], name, { type: 'audio/aiff' });
-        importItems([{ file: file, path: groupName ? '/' + groupName + '/' + name : '' }]);
+        if (toBgm) importBgm([{ file: file, path: name }], toBgm, true);
+        else importItems([{ file: file, path: groupName ? '/' + groupName + '/' + name : '' }]);
         cdData.state[t.file] = 'done';
         cdData.checked[t.file] = false;
         done++;
@@ -4606,7 +4654,8 @@
       cdJob = null;
       $('cdProgress').textContent = (job.cancel ? '中止しました。' : '') + done + '曲を取り込みました' + (failed ? '（' + failed + '曲は読めませんでした。CDの汚れ・傷を確認してください）' : '');
       if (cdOpen()) renderCd();
-      toast('CDから' + done + '曲を取り込みました' + (failed ? '（' + failed + '曲は読めませんでした）' : ''));
+      var where = toBgm && bgmList(toBgm) ? 'BGM「' + bgmList(toBgm).name + '」に' : '';
+      toast('CDから' + where + done + '曲を取り込みました' + (failed ? '（' + failed + '曲は読めませんでした）' : ''));
     }
     next();
   }
@@ -4630,6 +4679,7 @@
     $('cdNewGroup').addEventListener('click', function () { if (cdJob) return; cdData.newGroup = !cdData.newGroup; saveSetting('cdNewGroup', cdData.newGroup ? '1' : '0'); renderCd(); });
     $('cdStart').addEventListener('click', function (e) { e.currentTarget.blur(); startCdImport(); });
     cdData.newGroup = loadSetting('cdNewGroup', '1') !== '0';
+    $('cdDest').addEventListener('change', function (e) { if (cdJob) return; cdData.dest = e.target.value; renderCd(); });
   }
 
   // ---------- 新しい版のお知らせ（アプリ版のみ） ----------

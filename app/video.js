@@ -17,6 +17,13 @@
   var imgs = [document.getElementById('imgA'), document.getElementById('imgB')];
   var store = window.PonStore;
   if (/preview/.test(location.hash)) document.body.classList.add('is-preview');
+  // ウィンドウで出している時：ダブルクリックで全画面、Esc（またはもう一度ダブルクリック）で戻る
+  if (/preview|window/.test(location.hash)) {
+    document.addEventListener('dblclick', function () {
+      if (document.fullscreenElement) document.exitFullscreen().catch(function () {});
+      else document.documentElement.requestFullscreen().catch(function () {});
+    });
+  }
 
   var FADE = 2;           // 切り替えの秒数
   var loadedKey = null;   // video に読み込んである曲

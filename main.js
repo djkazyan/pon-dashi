@@ -159,8 +159,9 @@ let videoWindow = null;
 
 function displayList() {
   const primary = screen.getPrimaryDisplay();
+  const here = mainWindow && !mainWindow.isDestroyed() ? displayOfWindow(mainWindow).id : null;
   return screen.getAllDisplays().map((d, i) => ({
-    id: d.id, index: i + 1, primary: d.id === primary.id,
+    id: d.id, index: i + 1, primary: d.id === primary.id, here: d.id === here,
     width: d.size.width, height: d.size.height
   }));
 }
@@ -180,19 +181,30 @@ function openVideoWindow(target) {
     display = screen.getAllDisplays().find((d) => String(d.id) === String(target));
     if (!display) throw new Error('その画面が見つかりません');
   }
-  const b = preview ? null : display.bounds;
+  // ポン出しを開いている画面を選んだ時は、全画面にするとソフトが触れなくなるので、
+  // その画面の右下に、大きさを変えられるウィンドウで出す（ダブルクリックで全画面、Esc で戻る）
+  const sameScreen = !preview && mainWindow && !mainWindow.isDestroyed() && displayOfWindow(mainWindow).id === display.id;
+  const windowed = preview || sameScreen;
+  let b = preview ? null : display.bounds;
+  if (sameScreen) {
+    const wa = display.workArea;
+    const w = Math.max(480, Math.round(wa.width * 0.38));
+    const h = Math.round(w * 9 / 16);
+    b = { x: wa.x + wa.width - w - 24, y: wa.y + wa.height - h - 24, width: w, height: h };
+  }
   videoWindow = new BrowserWindow({
     x: preview ? undefined : b.x, y: preview ? undefined : b.y,
     width: preview ? 640 : b.width, height: preview ? 360 : b.height,
-    frame: preview, resizable: preview, movable: true,
+    frame: windowed, resizable: windowed, movable: true,
     backgroundColor: '#000000', show: false, title: 'ポン出し 映像出力',
     // Mac は外部モニターでもメニューバーが残るので、その画面だけのフルスクリーンにする（フォーカスが要る）
-    skipTaskbar: !preview, focusable: preview || IS_MAC, hasShadow: preview,
-    fullscreenable: !preview && IS_MAC,
+    skipTaskbar: !windowed, focusable: windowed || IS_MAC, hasShadow: windowed,
+    fullscreenable: windowed || IS_MAC,
     autoHideMenuBar: true,
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false }
   });
-  if (!preview) {
+  if (windowed) videoWindow.setAspectRatio(16 / 9);
+  if (!windowed) {
     videoWindow.setBounds(b);
     if (!IS_MAC) {
       videoWindow.setAlwaysOnTop(true, 'screen-saver'); // タスクバーより上に
@@ -200,12 +212,12 @@ function openVideoWindow(target) {
     }
   }
   videoWindow.setMenu(null);
-  videoWindow.loadFile(path.join(__dirname, 'app', 'video.html'), { hash: preview ? 'preview' : '' });
+  videoWindow.loadFile(path.join(__dirname, 'app', 'video.html'), { hash: preview ? 'preview' : sameScreen ? 'window' : '' });
   const win = videoWindow;
   const backToMain = () => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.focus(); };
   videoWindow.once('ready-to-show', () => {
     if (videoWindow !== win) return;
-    if (IS_MAC && !preview) {
+    if (IS_MAC && !windowed) {
       // Mac：外部モニターの画面だけをフルスクリーンにして、メニューバーを消す。
       // フルスクリーンになったら本体のウィンドウにフォーカスを戻す（Space で GO できるように）
       win.show();
@@ -231,7 +243,9 @@ function openVideoWindow(target) {
     if (videoWindow === win) videoWindow = null;
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('video-closed');
   });
-  return { label: preview ? '小さいウィンドウ' : (display.id === screen.getPrimaryDisplay().id ? 'この画面' : '画面 ' + (screen.getAllDisplays().indexOf(display) + 1)) + '（' + display.size.width + '×' + display.size.height + '）' };
+  if (preview) return { label: '小さいウィンドウ' };
+  if (sameScreen) return { label: 'この画面（ウィンドウ）', windowed: true };
+  return { label: (display.id === screen.getPrimaryDisplay().id ? 'メインの画面' : '画面 ' + (screen.getAllDisplays().indexOf(display) + 1)) + '（' + display.size.width + '×' + display.size.height + '）' };
 }
 
 ipcMain.handle('video-displays', () => displayList());

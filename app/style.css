@@ -1205,3 +1205,6 @@ button { cursor: pointer; }
   border-radius: 10px 10px 0 0;
 }
 .marker-nudge .btn { flex: 1 1 0; }
+
+/* 割れ防止（Ver. 0.12.2） */
+#gainCapToggle { margin-top: 6px; }
