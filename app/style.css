@@ -1208,3 +1208,8 @@ button { cursor: pointer; }
 
 /* 割れ防止（Ver. 0.12.2） */
 #gainCapToggle { margin-top: 6px; }
+
+/* BGM：曲名の変更・順番／ランダム（Ver. 0.12.2） */
+.bgm-row.is-renaming .c-title { display: flex; align-items: center; }
+.bgm-row.is-renaming .rename-input { width: 100%; }
+#bgmModeBtn[aria-pressed="true"] { border-color: #5b9bff; color: #cfe0ff; }

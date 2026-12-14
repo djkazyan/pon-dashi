@@ -4131,6 +4131,26 @@
     return a;
   }
 
+  // 順番／ランダムの切り替え（Ver. 0.12.2）。再生中なら、今の曲はそのままで、次の曲からの順番を作り直す
+  function setBgmShuffle(list, on) {
+    if (!list || locked) return;
+    list.shuffle = !!on;
+    if (bgmNow && bgmNow.listId === list.id) {
+      var cur = bgmNow.trackId;
+      var rest;
+      if (list.shuffle) rest = shuffled(list.trackIds.filter(function (id) { return id !== cur; }));
+      else {
+        var k = list.trackIds.indexOf(cur);
+        rest = k < 0 ? list.trackIds.slice() : list.trackIds.slice(k + 1).concat(list.trackIds.slice(0, k));
+      }
+      bgmNow.order = cur && list.trackIds.indexOf(cur) >= 0 ? [cur].concat(rest) : rest;
+      bgmNow.index = cur && list.trackIds.indexOf(cur) >= 0 ? 0 : -1;
+    }
+    saveBgm();
+    render();
+    toast('「' + list.name + '」を' + (list.shuffle ? 'ランダム再生' : '順番に再生') + 'にしました');
+  }
+
   function fadeOutBgmVoice(voice, seconds) {
     if (!voice) return;
     bgmTails.push(voice);
@@ -4360,9 +4380,15 @@
     if (document.activeElement !== nameInput) nameInput.value = list ? list.name : '';
     nameInput.disabled = locked || !list;
     $('bgmShuffle').setAttribute('aria-pressed', String(!!(list && list.shuffle)));
+    $('bgmShuffle').textContent = list && list.shuffle ? 'ランダム再生' : '順番に再生';
     $('bgmShuffle').disabled = locked || !list;
     var del = $('bgmListDelete');
     var playingHere = !!(bgmNow && list && bgmNow.listId === list.id);
+    var mb = $('bgmModeBtn');
+    mb.textContent = list && list.shuffle ? 'ランダム再生' : '順番に再生';
+    mb.setAttribute('aria-pressed', String(!!(list && list.shuffle)));
+    mb.title = list && list.shuffle ? '押すと順番に再生' : '押すとランダム再生';
+    mb.disabled = locked || !list;
     del.disabled = locked || !list || playingHere || bgmLists.length <= 1;
     del.textContent = list && confirmKey === 'bgmlist:' + list.id ? '本当に削除' : 'プレイリストを削除';
     del.classList.toggle('is-confirm', !!(list && confirmKey === 'bgmlist:' + list.id));
@@ -4374,6 +4400,7 @@
     });
     $('bgmListTotal').textContent = list ? list.trackIds.length + '曲 ・ 合計 ' + fmtShort(total) + (unknown && list.trackIds.length ? '（一部不明）' : '') : '';
 
+    if (bgmRenaming) return; // 曲名を入力中は一覧を作り直さない
     var rows = $('bgmRows');
     rows.textContent = '';
     if (list && list.trackIds.indexOf(bgmSelected) < 0) bgmSelected = list.trackIds[0] || null;
@@ -4384,6 +4411,7 @@
       row.tabIndex = -1;
       var isPlaying = !!(bgmNow && bgmNow.listId === list.id && bgmNow.trackId === id);
       row.className = 'bgm-row' + (id === bgmSelected ? ' is-selected' : '') + (isPlaying ? ' is-playing' : '') + (bt.status === 'error' ? ' is-error' : '');
+      row.dataset.id = id;
       row.appendChild(cell('c-num', String(i + 1)));
       var bTitle = cell('c-title', null);
       bTitle.appendChild(cell('title-text', bt.name));
@@ -4393,6 +4421,7 @@
       row.appendChild(cell('c-state', isPlaying ? (bgmFading ? 'フェード中' : '再生中') : (bt.status === 'error' ? '読込不可' : '')));
       row.appendChild(cell('c-dur', bt.duration ? fmtShort(bt.duration) : '—'));
       row.addEventListener('click', function () { bgmSelected = id; renderBgm(); });
+      row.addEventListener('dblclick', function (e) { if (e.target.closest('.c-title')) startBgmRename(id); });
       rows.appendChild(row);
     });
     var index = list && bgmSelected ? list.trackIds.indexOf(bgmSelected) : -1;
@@ -4401,6 +4430,54 @@
     $('bgmDown').disabled = locked || index < 0 || index >= list.trackIds.length - 1;
     var playingSel = !!(bgmNow && bgmNow.trackId === bgmSelected);
     $('bgmRemove').disabled = locked || index < 0 || playingSel;
+    $('bgmRename').disabled = locked || index < 0;
+  }
+
+  // ---------- BGM の曲名の変更（Ver. 0.12.2：曲名をダブルクリック、または「名前を変える」） ----------
+  var bgmRenaming = false;
+  function startBgmRename(id) {
+    var bt = bgmTracks.get(id);
+    if (!bt) return;
+    if (locked) { toast('本番ロック中は曲名を変えられません'); return; }
+    bgmSelected = id;
+    bgmRenaming = false;
+    renderBgm();
+    var row = $('bgmRows').querySelector('.bgm-row[data-id="' + id + '"]');
+    if (!row) return;
+    bgmRenaming = true;
+    // ボタンの中には入力欄を置けないので、行を入力欄に差し替える
+    var box = document.createElement('div');
+    box.className = row.className + ' is-renaming';
+    var num = row.querySelector('.c-num');
+    if (num) box.appendChild(num.cloneNode(true));
+    var input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'rename-input';
+    input.value = bt.name;
+    input.maxLength = 120;
+    input.setAttribute('aria-label', 'BGMの曲名');
+    var titleCell = cell('c-title', null);
+    titleCell.appendChild(input);
+    box.appendChild(titleCell);
+    row.replaceWith(box);
+    input.focus();
+    input.select();
+    var done = false;
+    function finish(save) {
+      if (done) return;
+      done = true;
+      bgmRenaming = false;
+      var v = input.value.trim();
+      if (save && v && v !== bt.name) { bt.name = v; saveBgm(); toast('曲名を「' + v + '」にしました'); }
+      render();
+    }
+    input.addEventListener('keydown', function (e) {
+      e.stopPropagation();
+      if (e.isComposing || e.keyCode === 229) return; // 日本語の変換中
+      if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+      else if (e.key === 'Escape') { e.preventDefault(); finish(false); }
+    });
+    input.addEventListener('blur', function () { finish(true); });
   }
 
   function renderTimeOnly() { renderBgmTime(); }
@@ -4454,12 +4531,19 @@
     $('bgmListName').addEventListener('keydown', function (e) {
       if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); e.target.blur(); }
     });
-    $('bgmShuffle').addEventListener('click', function () {
+    $('bgmShuffle').addEventListener('click', function (e) {
+      e.currentTarget.blur();
       var l = bgmList();
-      if (!l || locked) return;
-      l.shuffle = !l.shuffle;
-      saveBgm();
-      renderBgm();
+      if (l) setBgmShuffle(l, !l.shuffle);
+    });
+    $('bgmModeBtn').addEventListener('click', function (e) {
+      e.currentTarget.blur();
+      var l = bgmList();
+      if (l) setBgmShuffle(l, !l.shuffle);
+    });
+    $('bgmRename').addEventListener('click', function (e) {
+      e.currentTarget.blur();
+      if (bgmSelected) startBgmRename(bgmSelected);
     });
     $('bgmListDelete').addEventListener('click', function () {
       var l = bgmList();

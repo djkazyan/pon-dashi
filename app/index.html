@@ -90,7 +90,7 @@
         </div>
         <div class="bgm-tools">
           <input type="text" class="group-name" id="bgmListName" aria-label="プレイリスト名" maxlength="30" spellcheck="false">
-          <button type="button" class="btn btn-small" id="bgmShuffle" aria-pressed="false">シャッフル</button>
+          <button type="button" class="btn btn-small" id="bgmShuffle" aria-pressed="false">順番に再生</button>
           <button type="button" class="btn btn-small" id="bgmListDelete">プレイリストを削除</button>
           <span class="group-total" id="bgmListTotal"></span>
         </div>
@@ -100,6 +100,7 @@
           <button type="button" class="btn btn-primary" id="bgmPlayFrom">選んだ曲から再生</button>
           <button type="button" class="btn" id="bgmUp">上へ</button>
           <button type="button" class="btn" id="bgmDown">下へ</button>
+          <button type="button" class="btn" id="bgmRename">名前を変える</button>
           <button type="button" class="btn" id="bgmRemove">外す</button>
         </div>
       </div>
@@ -280,6 +281,10 @@
         <label class="seg-label" for="bgmVolume">BGM音量</label>
         <input type="range" class="se-volume-range" id="bgmVolume" min="-30" max="12" step="0.5" value="0">
         <button type="button" class="se-volume-value" id="bgmVolumeValue" title="押すと 0 dB に戻ります">0.0 dB</button>
+      </div>
+      <div class="bgm-out">
+        <span class="seg-label">再生順</span>
+        <button type="button" class="btn btn-small" id="bgmModeBtn" aria-pressed="false" title="押すとランダム再生">順番</button>
       </div>
       <div class="bgm-out">
         <label class="seg-label" for="bgmOutputSelect">BGMの出力</label>
