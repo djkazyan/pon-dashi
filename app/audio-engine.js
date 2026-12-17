@@ -25,7 +25,8 @@
         master.connect(ctx.destination);
         if (pendingSink) { var sink = pendingSink; pendingSink = null; ctx.setSinkId(sink).catch(function () { /* 既定の出力のまま */ }); }
       }
-      if (ctx.state === 'suspended') ctx.resume();
+      // iPad の Safari は、ほかのアプリや着信のあと 'interrupted' になる
+      if (ctx.state !== 'running' && ctx.state !== 'closed') ctx.resume().catch(function () {});
       return ctx;
     }
 
@@ -554,7 +555,8 @@
       listOutputs: listOutputs,
       requestDeviceNames: requestDeviceNames,
       setOutput: setOutput,
-      getSampleRate: function () { return ctx ? ctx.sampleRate : null; }
+      getSampleRate: function () { return ctx ? ctx.sampleRate : null; },
+      contextState: function () { return ctx ? ctx.state : 'none'; }
     };
   }
 

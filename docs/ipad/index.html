@@ -1,0 +1,502 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="ポン出し">
+<meta name="theme-color" content="#101216">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<title>ポン出し</title>
+<link rel="stylesheet" href="style.css?v=0.13.0">
+</head>
+<body>
+<div class="app" id="app">
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-name">ポン出し</span>
+      <span class="brand-ver" id="appVersion" data-version="0.13.0">Ver. 0.13.0</span>
+      <button type="button" class="btn btn-small update-btn" id="updateBtn" hidden>新しい版があります</button>
+      <button type="button" class="btn btn-small update-btn" id="webUpdateBtn" hidden>新しい版にする</button>
+      <input type="text" class="show-name" id="showName" aria-label="イベント名" maxlength="60" spellcheck="false">
+      <button type="button" class="logo-btn" id="eventLogoBtn" title="イベントロゴ（映像出力で使う画像）を選ぶ" hidden><img id="eventLogoBtnImg" alt=""><span id="eventLogoBtnText">ロゴ</span></button>
+      <input type="file" id="eventLogoInput" accept="image/*" hidden>
+      <span class="save-status" id="saveStatus">保存済み</span>
+      <button type="button" class="btn btn-small" id="showsBtn">イベント一覧</button>
+    </div>
+    <div class="topbar-controls">
+      <div class="seg" role="group" aria-label="GOの押し方">
+        <span class="seg-label">GOの押し方</span>
+        <button type="button" class="seg-btn" id="modeSingle" aria-pressed="false">1回押し</button>
+        <button type="button" class="seg-btn" id="modeDouble" aria-pressed="true">2回押し</button>
+      </div>
+      <div class="seg" role="group" aria-label="再生中にGOした時の前の曲">
+        <span class="seg-label">再生中のGO</span>
+        <button type="button" class="seg-btn" id="transCut" aria-pressed="false">即カット</button>
+        <button type="button" class="seg-btn" id="transFade" aria-pressed="true">フェード</button>
+      </div>
+      <div class="output">
+        <label class="output-label" for="outputSelect">出力</label>
+        <select id="outputSelect" class="select">
+          <option value="default">既定の出力</option>
+        </select>
+      </div>
+      <button type="button" class="btn video-btn" id="videoBtn" hidden><span id="videoBtnLabel">映像出力</span></button>
+      <div class="seg video-mode" id="videoModeBox" role="group" aria-label="映像出力に出すもの" hidden>
+        <button type="button" class="seg-btn" data-vmode="auto" aria-pressed="true" title="映像付きの曲は映像、ほかはその曲のグループロゴ、止まっている時は黒">自動</button>
+        <button type="button" class="seg-btn" data-vmode="black" aria-pressed="false">黒</button>
+        <button type="button" class="seg-btn" data-vmode="event" aria-pressed="false">イベント</button>
+        <button type="button" class="seg-btn" data-vmode="group" aria-pressed="false" title="表示中のグループのロゴ">グループ</button>
+      </div>
+      <button type="button" class="btn" id="addFilesBtn">曲を追加</button>
+      <button type="button" class="btn" id="cdBtn" title="音楽CDから曲を取り込む（Mac）" hidden>CD取り込み</button>
+      <button type="button" class="btn" id="deleteTrackBtn" title="選んでいる曲を削除（Delete キーでも）">曲を削除</button>
+      <button type="button" class="btn lock-btn" id="lockBtn" aria-pressed="false">
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg>
+        <span id="lockLabel">本番ロック</span>
+      </button>
+      <input type="file" id="fileInput" multiple hidden
+             accept="audio/*,.wav,.wave,.mp3,.m4a,.aac,.flac,.ogg,.oga,.opus,.aif,.aiff,.mp4,.m4v,.mov">
+    </div>
+  </header>
+
+  <nav class="tabs-row" aria-label="グループ">
+    <div class="tabs" id="groupTabs"></div>
+    <button type="button" class="tab tab-add" id="addGroupBtn" aria-label="グループを追加">＋ グループ</button>
+    <button type="button" class="tab tab-bgm" id="bgmTab">
+      <span class="tab-dot is-bgm" id="bgmTabDot" hidden></span>
+      <span>BGM</span>
+    </button>
+    <div class="group-tools" id="groupTools" hidden>
+      <input type="text" class="group-name" id="groupName" aria-label="グループ名" maxlength="40" spellcheck="false">
+      <button type="button" class="btn btn-small" id="groupLeftBtn" aria-label="グループを前へ">← 前へ</button>
+      <button type="button" class="btn btn-small" id="groupRightBtn" aria-label="グループを後ろへ">後ろへ →</button>
+      <button type="button" class="btn btn-small" id="groupDeleteBtn">グループを削除</button>
+      <span class="group-total" id="groupTotal"></span>
+    </div>
+  </nav>
+
+  <div class="banner" id="focusWarning" role="alert" hidden>
+    このウィンドウが最前面ではありません。キー操作（Space／Esc）は効きません。
+  </div>
+
+  <main class="main" id="main">
+    <section class="cue-area" id="cueArea" aria-label="キューリスト">
+      <div class="empty" id="emptyState">
+        <p class="empty-title" id="emptyTitle">曲ファイルをここにドラッグ＆ドロップ</p>
+        <p class="empty-sub" id="emptySub">フォルダごと落とすと、フォルダ名のグループを作ります。ファイル名の番号順に並びます。</p>
+        <button type="button" class="btn" id="emptyAddBtn">ファイルを選ぶ</button>
+      </div>
+      <div class="bgm-view" id="bgmView" hidden>
+        <div class="bgm-head">
+          <div class="bgm-lists" id="bgmLists"></div>
+          <button type="button" class="btn btn-small" id="bgmAddList">＋ プレイリスト</button>
+        </div>
+        <div class="bgm-tools">
+          <input type="text" class="group-name" id="bgmListName" aria-label="プレイリスト名" maxlength="30" spellcheck="false">
+          <button type="button" class="btn btn-small" id="bgmShuffle" aria-pressed="false">順番に再生</button>
+          <button type="button" class="btn btn-small" id="bgmListDelete">プレイリストを削除</button>
+          <span class="group-total" id="bgmListTotal"></span>
+        </div>
+        <div class="bgm-note">BGMは全イベント共通です。曲ファイルをここにドロップすると、表示中のプレイリストに入ります。最後の曲の次は頭に戻ります。</div>
+        <div class="bgm-rows" id="bgmRows"></div>
+        <div class="bgm-actions" id="bgmActions">
+          <button type="button" class="btn btn-primary" id="bgmPlayFrom">選んだ曲から再生</button>
+          <button type="button" class="btn" id="bgmUp">上へ</button>
+          <button type="button" class="btn" id="bgmDown">下へ</button>
+          <button type="button" class="btn" id="bgmRename">名前を変える</button>
+          <button type="button" class="btn" id="bgmRemove">外す</button>
+        </div>
+      </div>
+      <div class="cue-table" id="cueTable" hidden>
+        <div class="cue-head">
+          <div class="c-num">#</div>
+          <div class="c-state">状態</div>
+          <div class="c-title">曲名</div>
+          <div class="c-cue">きっかけ</div>
+          <div class="c-dur">尺</div>
+          <div class="c-check">チェック</div>
+          <div class="c-after">終了後</div>
+        </div>
+        <div class="cue-rows" id="cueRows"></div>
+      </div>
+    </section>
+
+    <div class="side">
+    <!-- iPad 版だけ：右側の各欄へ飛ぶボタン -->
+    <nav class="side-jump" aria-label="右側の欄へ移動">
+      <button type="button" class="btn btn-small" data-side-jump="detail">曲</button>
+      <button type="button" class="btn btn-small" data-side-jump="sePanel">SE</button>
+      <button type="button" class="btn btn-small" data-side-jump="bgmPanel">BGM</button>
+    </nav>
+    <aside class="detail" id="detail" aria-label="選択中の曲" hidden>
+      <!-- よく使うボタンは、右側をスクロールしても一番上に見えるように固定（Ver. 0.12.1） -->
+      <div class="detail-sticky" id="detailSticky">
+        <button type="button" class="btn btn-primary" id="standbyBtn">スタンバイにする</button>
+        <div class="detail-row">
+          <button type="button" class="btn" id="moveUpBtn">上へ</button>
+          <button type="button" class="btn" id="moveDownBtn">下へ</button>
+          <button type="button" class="btn" id="removeBtn">削除</button>
+        </div>
+      </div>
+      <div class="detail-label">選択中の曲</div>
+      <div class="detail-title" id="detailTitle"></div>
+      <dl class="detail-list" id="detailList"></dl>
+      <div class="detail-group key-box" id="keyBox">
+        <div class="detail-label">キー <span class="detail-hint">オートチューンの目安（自動で推定）</span></div>
+        <div class="key-main"><span class="key-name" id="keyName">—</span><span class="key-rel" id="keyRel"></span></div>
+        <div class="key-scale" id="keyScale"></div>
+        <ul class="key-segs" id="keySegs" hidden></ul>
+        <p class="key-note" id="keyNote" hidden></p>
+        <label class="key-fix"><span>違っていたら</span><select class="select select-small" id="keySelect" aria-label="キーを手で直す"></select></label>
+      </div>
+      <div class="detail-group">
+        <div class="detail-label">きっかけメモ <span class="detail-hint">種類は曲リストで選びます</span></div>
+        <input type="text" class="cue-text" id="cueText" maxlength="60" placeholder="メモ（例：「ありがとう」のセリフで）" autocomplete="off">
+      </div>
+      <div class="detail-group fold" id="rangeGroup">
+        <button type="button" class="fold-head" id="rangeFoldHead" aria-expanded="false"><span class="fold-title">再生範囲</span><span class="fold-summary"></span><span class="fold-arrow" aria-hidden="true"></span></button>
+        <div class="fold-body">
+        <div class="range-row">
+          <label class="range-field"><span>開始</span><input type="text" class="range-input" id="rangeStart" spellcheck="false" inputmode="decimal"></label>
+          <label class="range-field"><span>終了</span><input type="text" class="range-input" id="rangeEnd" spellcheck="false" inputmode="decimal"></label>
+        </div>
+        <div class="detail-row">
+          <button type="button" class="btn btn-small" id="trimHead">頭の無音を詰める</button>
+          <button type="button" class="btn btn-small" id="trimTail">末尾の無音を詰める</button>
+        </div>
+        <div class="detail-row">
+          <button type="button" class="btn btn-small" id="trimHeadAll" title="開始位置を手で決めていない曲だけ詰めます">全曲の頭の無音を詰める</button>
+        </div>
+        <div class="detail-row">
+          <button type="button" class="btn btn-small" id="setInNow">今の位置を開始に</button>
+          <button type="button" class="btn btn-small" id="setOutNow">今の位置を終了に</button>
+          <button type="button" class="btn btn-small" id="rangeReset">範囲を戻す</button>
+        </div>
+        <div class="marker-box" id="markerBox">
+          <div class="marker-head">マーカー<span class="marker-help">ここに来たら、指定の秒数後に次の曲を再生（今の曲は最後まで鳴らす）</span></div>
+          <div class="range-row">
+            <label class="range-field"><span>位置</span><input type="text" class="range-input" id="markerTime" spellcheck="false" inputmode="decimal" placeholder="なし"></label>
+            <label class="range-field"><span>次の曲まで</span><select class="select select-small" id="markerDelay" aria-label="マーカーから次の曲までの秒数"></select></label>
+          </div>
+          <div class="detail-row marker-nudge">
+            <button type="button" class="btn btn-small" id="markerMinus" title="マーカーを0.1秒前へ">−0.1秒</button>
+            <button type="button" class="btn btn-small" id="markerPlus" title="マーカーを0.1秒後ろへ">＋0.1秒</button>
+          </div>
+          <div class="detail-row">
+            <button type="button" class="btn btn-small" id="markerNow">今の位置をマーカーに</button>
+            <button type="button" class="btn btn-small" id="markerClear">マーカーを外す</button>
+          </div>
+          <p class="marker-note" id="markerNote" hidden></p>
+        </div>
+        </div>
+      </div>
+      <div class="detail-group fold" id="gainGroup">
+        <button type="button" class="fold-head" id="gainFoldHead" aria-expanded="false"><span class="fold-title">音量</span><span class="fold-summary"></span><span class="fold-arrow" aria-hidden="true"></span></button>
+        <div class="fold-body">
+        <p class="gain-note" id="gainNote"></p>
+        <div class="gain-row">
+          <button type="button" class="btn btn-small" id="gainDown" aria-label="0.5dB下げる">−0.5</button>
+          <span class="gain-value" id="gainValue">±0.0 dB</span>
+          <button type="button" class="btn btn-small" id="gainUp" aria-label="0.5dB上げる">＋0.5</button>
+          <button type="button" class="btn btn-small" id="gainReset">微調整を戻す</button>
+        </div>
+        <button type="button" class="toggle" id="autoGainToggle" aria-pressed="true">オートゲイン（本編と BGM の音量をそろえる）</button>
+        <button type="button" class="toggle" id="gainCapToggle" aria-pressed="true">割れ防止（ピーク −1 dB まで）</button>
+        </div>
+      </div>
+      <div class="detail-group fold" id="vocalGroup">
+        <button type="button" class="fold-head" id="vocalFoldHead" aria-expanded="false"><span class="fold-title">ボーカル</span><span class="fold-summary"></span><span class="fold-arrow" aria-hidden="true"></span></button>
+        <div class="fold-body">
+        <p class="vocal-note" id="vocalNote"></p>
+        <div class="vocal-progress" id="vocalProgress" hidden><div class="vocal-progress-bar" id="vocalProgressBar"></div></div>
+        <div class="vocal-slider-row" id="vocalSliderRow" hidden>
+          <input type="range" class="vocal-range" id="vocalLevel" min="0" max="100" step="5" value="100" aria-label="ボーカルの量">
+          <span class="vocal-value" id="vocalValue"></span>
+        </div>
+        <div class="detail-row">
+          <button type="button" class="btn btn-small" id="vocalSeparate">ボーカルを分ける</button>
+          <button type="button" class="btn btn-small" id="vocalSeparateGroup">このグループをまとめて</button>
+          <button type="button" class="btn btn-small" id="vocalCancel" hidden>中止</button>
+        </div>
+        <button type="button" class="toggle" id="vocalGpu" aria-pressed="true" hidden>GPUで分ける（使えなければCPU）</button>
+        <div class="detail-row" id="vocalAfter" hidden>
+          <button type="button" class="btn btn-small" id="vocalReset">100%に戻す</button>
+          <button type="button" class="btn btn-small" id="vocalRemove">分けたボーカルを消す</button>
+        </div>
+        </div>
+      </div>
+      <div class="detail-actions">
+        <label class="move-group">
+          <span>グループ</span>
+          <select id="moveGroupSelect" aria-label="この曲のグループ"></select>
+        </label>
+        <button type="button" class="btn btn-small align-after" id="alignAfter" title="次の曲のキッカケに合わせて、このグループの全曲の「終了後」をそろえ直します">キッカケに合わせて終了後をそろえる</button>
+      </div>
+    </aside>
+
+    <section class="se-panel" id="sePanel" aria-label="SEパッド">
+      <div class="se-head">
+        <span class="se-title">SEパッド</span>
+        <div class="seg" role="group" aria-label="SEのバンク">
+          <button type="button" class="seg-btn seg-small" id="seBankEvent" aria-pressed="true">イベント</button>
+          <button type="button" class="seg-btn seg-small" id="seBankCommon" aria-pressed="false">共通</button>
+        </div>
+        <span class="se-spacer"></span>
+        <button type="button" class="btn btn-small" id="seStopAll">SE停止</button>
+        <button type="button" class="btn btn-small" id="seEditBtn" aria-pressed="false">編集</button>
+      </div>
+      <div class="se-volume">
+        <label class="seg-label" for="seVolume">SE音量</label>
+        <input type="range" class="se-volume-range" id="seVolume" min="-24" max="12" step="0.5" value="0">
+        <button type="button" class="se-volume-value" id="seVolumeValue" title="押すと 0 dB に戻ります">0.0 dB</button>
+      </div>
+      <div class="se-grid" id="seGrid"></div>
+      <div class="se-editor" id="seEditor" hidden>
+        <div class="se-editor-empty" id="seEditorEmpty">パッドを選んでください。空のパッドを押すとファイルを選べます。ファイルをパッドにドロップしても割り当てられます。</div>
+        <div class="se-editor-body" id="seEditorBody" hidden>
+          <input type="text" class="group-name se-name" id="seName" aria-label="SEの名前" maxlength="30" spellcheck="false">
+          <div class="seg" role="group" aria-label="もう一度押した時">
+            <span class="seg-label">もう一度押すと</span>
+            <button type="button" class="seg-btn seg-small" id="seRetapStop" aria-pressed="true">止める</button>
+            <button type="button" class="seg-btn seg-small" id="seRetapRestart" aria-pressed="false">頭から</button>
+            <button type="button" class="seg-btn seg-small" id="seRetapOverlap" aria-pressed="false">重ねる</button>
+          </div>
+          <div class="detail-row">
+            <button type="button" class="btn btn-small" id="seReplace">ファイルを差し替え</button>
+            <button type="button" class="btn btn-small" id="seClear">パッドを空にする</button>
+          </div>
+          <div class="se-file" id="seFile"></div>
+        </div>
+      </div>
+      <input type="file" id="seFileInput" multiple hidden
+             accept="audio/*,.wav,.wave,.mp3,.m4a,.aac,.flac,.ogg,.oga,.opus,.mp4,.m4v,.mov">
+    </section>
+
+    <section class="se-panel bgm-panel" id="bgmPanel" aria-label="BGM">
+      <div class="se-head">
+        <span class="se-title">BGM</span>
+        <select class="select select-small" id="bgmListSelect" aria-label="再生するプレイリスト"></select>
+        <span class="se-spacer"></span>
+        <button type="button" class="btn btn-small bgm-play" id="bgmPlayBtn">▶ 再生</button>
+        <button type="button" class="btn btn-small" id="bgmStopBtn">■ 停止</button>
+        <button type="button" class="btn btn-small" id="bgmNextBtn">次の曲</button>
+      </div>
+      <div class="bgm-now">
+        <span class="bgm-now-title" id="bgmNowTitle">停止中</span>
+        <span class="bgm-now-time" id="bgmNowTime"></span>
+      </div>
+      <div class="bgm-progress"><div class="bgm-bar" id="bgmBar"></div></div>
+      <div class="se-volume">
+        <label class="seg-label" for="bgmVolume">BGM音量</label>
+        <input type="range" class="se-volume-range" id="bgmVolume" min="-30" max="12" step="0.5" value="0">
+        <button type="button" class="se-volume-value" id="bgmVolumeValue" title="押すと 0 dB に戻ります">0.0 dB</button>
+      </div>
+      <div class="bgm-out">
+        <span class="seg-label">再生順</span>
+        <button type="button" class="btn btn-small" id="bgmModeBtn" aria-pressed="false" title="押すとランダム再生">順番</button>
+      </div>
+      <div class="bgm-out" id="bgmOutRow">
+        <label class="seg-label" for="bgmOutputSelect">BGMの出力</label>
+        <select class="select select-small" id="bgmOutputSelect" aria-label="BGMの出力先"></select>
+      </div>
+      <div class="bgm-out-warn" id="bgmOutWarn" role="alert" hidden></div>
+      <button type="button" class="toggle" id="bgmAutoFade" aria-pressed="true">本編のGOでBGMをフェードアウト</button>
+    </section>
+
+    </div>
+  </main>
+
+  <footer class="transport">
+    <div class="wave-row">
+      <div class="wave-wrap" id="waveWrap">
+        <canvas class="wave" id="wave" height="72"></canvas>
+        <div class="wave-hover" id="waveHover" hidden></div>
+      </div>
+      <div class="seek" id="seekButtons" role="group" aria-label="再生位置の移動">
+        <button type="button" class="btn btn-small" id="seekBack60">−1分</button>
+        <button type="button" class="btn btn-small" id="seekBack10">−10秒</button>
+        <button type="button" class="btn btn-small" id="seekFwd10">＋10秒</button>
+        <button type="button" class="btn btn-small" id="seekFwd60">＋1分</button>
+      </div>
+    </div>
+    <div class="transport-row">
+
+      <div class="now">
+        <div class="now-main">
+          <div class="now-head">
+            <span class="badge" id="nowBadge">停止中</span>
+            <span class="now-group" id="nowGroup"></span>
+            <span class="now-title" id="nowTitle">—</span>
+          </div>
+          <div class="now-sub" id="nowSub">--:-- / --:--</div>
+        </div>
+        <div class="remain" id="remainBox">
+          <span class="remain-label">残り</span>
+          <span class="remain-time" id="remainTime">--:--</span>
+        </div>
+      </div>
+
+      <div class="next" id="nextBox">
+        <span class="next-label" id="nextLabel">GOで出る曲</span>
+        <span class="next-head">
+          <span class="next-group" id="nextGroup"></span>
+          <span class="next-title" id="nextTitle">スタンバイなし</span>
+        </span>
+        <span class="next-cue" id="nextCue" hidden></span>
+        <span class="next-foot">
+          <span class="next-sub" id="nextSub">曲を取り込んでください</span>
+          <button type="button" class="next-reset" id="startResetBtn" hidden>頭から再生に戻す</button>
+        </span>
+      </div>
+
+      <div class="buttons">
+        <button type="button" class="go" id="goBtn" data-state="no-standby">
+          <span class="go-label" id="goLabel">GO</span>
+          <span class="go-sub" id="goSub">Space</span>
+        </button>
+        <button type="button" class="stop" id="stopBtn">
+          <span class="stop-label">STOP</span>
+          <span class="stop-sub" id="stopSub">Esc</span>
+        </button>
+        <button type="button" class="fade" id="fadeBtn">
+          <span class="fade-label"><span>フェード</span><span>アウト</span></span>
+          <span class="fade-sub">F ・ 3.0秒</span>
+        </button>
+      </div>
+
+    </div>
+  </footer>
+
+  <div class="modal-backdrop" id="videoBackdrop" hidden>
+    <div class="modal modal-small" role="dialog" aria-modal="true" aria-labelledby="videoTitle">
+      <div class="modal-head">
+        <h2 class="modal-title" id="videoTitle">映像出力</h2>
+        <button type="button" class="btn btn-small" id="videoClose">閉じる</button>
+      </div>
+      <p class="modal-note">映像付きの曲（MP4 など）の映像やロゴを、外部モニターに出します。音はいつもどおり「出力」から出ます。切り替えはすべて2秒のフェードです。</p>
+      <label class="video-field"><span>出力先</span><select id="videoTarget" class="select"></select></label>
+      <p class="modal-note">「この画面」を選ぶと、右下に大きさを変えられるウィンドウで出します（ダブルクリックで全画面、Esc で戻る）。</p>
+      <div class="logo-sec">
+        <div class="logo-title">イベントロゴ<span class="logo-help">上の「自動／黒／イベント／グループ」の「イベント」で出します</span></div>
+        <div class="logo-row">
+          <span class="logo-thumb" id="eventLogoThumb"></span>
+          <span class="logo-name" id="eventLogoName">なし</span>
+          <button type="button" class="btn btn-small" id="eventLogoPick">画像を選ぶ</button>
+          <button type="button" class="btn btn-small" id="eventLogoClear">外す</button>
+        </div>
+        <div class="logo-title">グループのロゴ<span class="logo-help">映像なしの曲を流している間に出します。グループを選んでから、下の画像をクリック</span></div>
+        <ul class="logo-groups" id="logoGroups"></ul>
+        <input type="file" id="groupLogoInput" accept="image/*" hidden>
+        <div class="logo-folder">
+          <span class="logo-folder-label">ロゴのフォルダ</span>
+          <span class="logo-folder-path" id="logoFolderPath">未指定</span>
+          <button type="button" class="btn btn-small" id="logoFolderPick">フォルダを選ぶ</button>
+          <button type="button" class="btn btn-small" id="logoFolderReload">読み直す</button>
+        </div>
+        <div class="logo-grid" id="logoGrid"></div>
+        <button type="button" class="btn btn-small" id="logoAutoMatch">ファイル名がグループ名と同じ画像を合わせる</button>
+      </div>
+      <label class="video-field"><span>映像を早める</span><input type="number" id="videoDelay" class="video-delay" step="10" min="-1000" max="1000"><span class="video-unit">ミリ秒</span></label>
+      <p class="modal-note">モニターやプロジェクターで映像が音より遅れて見える時は、プラスにして合わせます（例：80）。</p>
+      <p class="video-state" id="videoState"></p>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="cdBackdrop" hidden>
+    <div class="modal modal-small" role="dialog" aria-modal="true" aria-labelledby="cdTitle">
+      <div class="modal-head">
+        <h2 class="modal-title" id="cdTitle">CDから取り込む</h2>
+        <button type="button" class="btn btn-small" id="cdClose">閉じる（Esc）</button>
+      </div>
+      <div class="cd-pick" id="cdPick" hidden>
+        <label class="seg-label" for="cdSelect">CD</label>
+        <select class="select select-small" id="cdSelect"></select>
+      </div>
+      <div class="cd-tools">
+        <button type="button" class="btn btn-small" id="cdAll">すべて選ぶ</button>
+        <button type="button" class="btn btn-small" id="cdNone">すべて外す</button>
+        <span class="cd-count" id="cdCount"></span>
+      </div>
+      <ul class="cd-list" id="cdList"></ul>
+      <div class="cd-pick">
+        <label class="seg-label" for="cdDest">取り込み先</label>
+        <select class="select select-small" id="cdDest"></select>
+      </div>
+      <button type="button" class="toggle" id="cdNewGroup" aria-pressed="true">新しいグループ（CDの名前）に入れる</button>
+      <p class="modal-note" id="cdNote">曲はアプリの中にコピーします。取り込めた曲から、すぐ再生できます。取り込みが終われば CD を出して大丈夫です。</p>
+      <p class="cd-progress" id="cdProgress" hidden></p>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-small" id="cdRescan">CDを探し直す</button>
+        <span class="modal-foot-gap"></span>
+        <button type="button" class="btn btn-primary" id="cdStart">取り込む</button>
+      </div>
+    </div>
+  </div>
+  <div class="modal-backdrop" id="updateBackdrop" hidden>
+    <div class="modal modal-small" role="dialog" aria-modal="true" aria-labelledby="updateTitle">
+      <div class="modal-head">
+        <h2 class="modal-title" id="updateTitle">アップデート</h2>
+        <button type="button" class="btn btn-small" id="updateClose">閉じる（Esc）</button>
+      </div>
+      <p class="update-ver" id="updateVer"></p>
+      <pre class="update-notes" id="updateNotes" hidden></pre>
+      <p class="modal-note" id="updateHow">配布ページから、お使いのパソコン用（Mac／Windows）をダウンロードして入れ替えてください。保存してあるイベント・SE・BGM は消えません。</p>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-small" id="updateSkip">この版は知らせない</button>
+        <span class="modal-foot-gap"></span>
+        <button type="button" class="btn btn-primary" id="updateOpen">配布ページを開く</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="deleteBackdrop" hidden>
+    <div class="modal modal-small" role="alertdialog" aria-modal="true" aria-labelledby="deleteTitle">
+      <h2 class="modal-title" id="deleteTitle">曲を削除しますか？</h2>
+      <p class="delete-name" id="deleteName"></p>
+      <p class="modal-note">取り込んだデータ（分けたボーカル・きっかけメモなども）を消します。パソコンにある元のファイルは消えません。</p>
+      <div class="modal-foot">
+        <span class="modal-foot-gap"></span>
+        <button type="button" class="btn" id="deleteCancel">やめる（Esc）</button>
+        <button type="button" class="btn btn-danger" id="deleteOk">削除する（Enter）</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="showsBackdrop" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="showsTitle">
+      <div class="modal-head">
+        <h2 class="modal-title" id="showsTitle">イベント一覧</h2>
+        <button type="button" class="btn btn-small" id="showsClose">閉じる</button>
+      </div>
+      <p class="modal-note">曲データごと保存されています。元のファイルを消しても鳴ります。別のパソコンやアプリ版へ移す時、バックアップを取る時は「書き出す」を使います。</p>
+      <div class="shows-list" id="showsList"></div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-primary" id="newShowBtn">新しいイベント</button>
+        <span class="modal-foot-gap"></span>
+        <button type="button" class="btn btn-small" id="exportShowBtn" title="開いているイベントを、曲とSEのファイルごと1つのファイルに書き出します">このイベントを書き出す</button>
+        <button type="button" class="btn btn-small" id="exportAllBtn" title="全イベントと共通SE・BGMを、ファイルごと書き出します（バックアップ用）">すべて書き出す</button>
+        <button type="button" class="btn btn-small" id="importBtn" title="書き出したファイル（.ponbak）を読み込みます">読み込む…</button>
+        <input type="file" id="importInput" accept=".ponbak" hidden>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" hidden></div>
+  <div class="drop-overlay" id="dropOverlay" hidden>
+    <div class="drop-overlay-inner">ここにドロップして取り込み</div>
+  </div>
+</div>
+
+<script src="cue-engine.js?v=0.13.0"></script>
+<script src="store.js?v=0.13.0"></script>
+<script src="audio-engine.js?v=0.13.0"></script>
+<script src="backup.js?v=0.13.0"></script>
+<script src="key-detect.js?v=0.13.0"></script>
+<script src="app.js?v=0.13.0"></script>
+</body>
+</html>

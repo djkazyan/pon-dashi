@@ -3,8 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="ポン出し">
+<meta name="theme-color" content="#101216">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
 <title>ポン出し</title>
-<link rel="stylesheet" href="style.css?v=0.12.2">
+<link rel="stylesheet" href="style.css?v=0.13.0">
 </head>
 <body>
 <div class="app" id="app">
@@ -12,8 +19,9 @@
   <header class="topbar">
     <div class="brand">
       <span class="brand-name">ポン出し</span>
-      <span class="brand-ver" id="appVersion" data-version="0.12.2">Ver. 0.12.2</span>
+      <span class="brand-ver" id="appVersion" data-version="0.13.0">Ver. 0.13.0</span>
       <button type="button" class="btn btn-small update-btn" id="updateBtn" hidden>新しい版があります</button>
+      <button type="button" class="btn btn-small update-btn" id="webUpdateBtn" hidden>新しい版にする</button>
       <input type="text" class="show-name" id="showName" aria-label="イベント名" maxlength="60" spellcheck="false">
       <button type="button" class="logo-btn" id="eventLogoBtn" title="イベントロゴ（映像出力で使う画像）を選ぶ" hidden><img id="eventLogoBtnImg" alt=""><span id="eventLogoBtnText">ロゴ</span></button>
       <input type="file" id="eventLogoInput" accept="image/*" hidden>
@@ -119,6 +127,12 @@
     </section>
 
     <div class="side">
+    <!-- iPad 版だけ：右側の各欄へ飛ぶボタン -->
+    <nav class="side-jump" aria-label="右側の欄へ移動">
+      <button type="button" class="btn btn-small" data-side-jump="detail">曲</button>
+      <button type="button" class="btn btn-small" data-side-jump="sePanel">SE</button>
+      <button type="button" class="btn btn-small" data-side-jump="bgmPanel">BGM</button>
+    </nav>
     <aside class="detail" id="detail" aria-label="選択中の曲" hidden>
       <!-- よく使うボタンは、右側をスクロールしても一番上に見えるように固定（Ver. 0.12.1） -->
       <div class="detail-sticky" id="detailSticky">
@@ -286,7 +300,7 @@
         <span class="seg-label">再生順</span>
         <button type="button" class="btn btn-small" id="bgmModeBtn" aria-pressed="false" title="押すとランダム再生">順番</button>
       </div>
-      <div class="bgm-out">
+      <div class="bgm-out" id="bgmOutRow">
         <label class="seg-label" for="bgmOutputSelect">BGMの出力</label>
         <select class="select select-small" id="bgmOutputSelect" aria-label="BGMの出力先"></select>
       </div>
@@ -478,11 +492,11 @@
   </div>
 </div>
 
-<script src="cue-engine.js?v=0.12.2"></script>
-<script src="store.js?v=0.12.2"></script>
-<script src="audio-engine.js?v=0.12.2"></script>
-<script src="backup.js?v=0.12.2"></script>
-<script src="key-detect.js?v=0.12.2"></script>
-<script src="app.js?v=0.12.2"></script>
+<script src="cue-engine.js?v=0.13.0"></script>
+<script src="store.js?v=0.13.0"></script>
+<script src="audio-engine.js?v=0.13.0"></script>
+<script src="backup.js?v=0.13.0"></script>
+<script src="key-detect.js?v=0.13.0"></script>
+<script src="app.js?v=0.13.0"></script>
 </body>
 </html>

@@ -15,11 +15,14 @@
   var SEEK_SMALL = 10;          // ←→ キーと「10秒」ボタンで動かす秒数
   var SEEK_LARGE = 60;          // Shift+←→ と「1分」ボタンで動かす秒数
   var ASK_OUTPUTS = '__ask';    // 出力の選択肢「ほかの出力デバイスを表示…」
-  var APP_VERSION = '0.12.2'; // index.html の版と違えば、古いファイルが読み込まれている
+  var APP_VERSION = '0.13.0'; // index.html の版と違えば、古いファイルが読み込まれている
   var AUDIO_EXT = /\.(wav|wave|mp3|m4a|aac|flac|ogg|oga|opus|aif|aiff|mp4|m4v|mov)$/i;
   var MARKER_DELAY_MAX = 10;    // マーカーから次の曲までの最大秒数
   var LOUD_TARGET = -11;       // オートゲインの目標（LUFS）
   var GAIN_ADJ_MAX = 12;       // 曲ごとの微調整の幅（±dB）
+  // iPad 版（Safari の Web アプリ）。PC のアプリ版・Chrome では使わない。?ipad=1 で試せる
+  var IS_IPAD = !window.ponNative && (/[?&]ipad=1/.test(location.search) || /iPad/.test(navigator.userAgent) ||
+    (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1));
   var VIDEO_EXT = /\.(mp4|m4v|mov)$/i; // 動画ファイルは音声だけ取り出して鳴らす
 
   var engine = window.PonCueEngine.createEngine({ goMode: loadSetting('goMode', 'double') });
@@ -4420,8 +4423,16 @@
       row.appendChild(bTitle);
       row.appendChild(cell('c-state', isPlaying ? (bgmFading ? 'フェード中' : '再生中') : (bt.status === 'error' ? '読込不可' : '')));
       row.appendChild(cell('c-dur', bt.duration ? fmtShort(bt.duration) : '—'));
-      row.addEventListener('click', function () { bgmSelected = id; renderBgm(); });
-      row.addEventListener('dblclick', function (e) { if (e.target.closest('.c-title')) startBgmRename(id); });
+      row.addEventListener('click', function (e) {
+        // 曲名を素早く2回クリック（iPad は2回タップ）→ 曲名の変更
+        var onTitle = !!(e.target.closest && e.target.closest('.c-title'));
+        var nowMs = Date.now();
+        var dbl = onTitle && lastBgmClick.id === id && lastBgmClick.title && nowMs - lastBgmClick.at < 450;
+        lastBgmClick = { id: id, at: dbl ? 0 : nowMs, title: onTitle };
+        bgmSelected = id;
+        renderBgm();
+        if (dbl) startBgmRename(id);
+      });
       rows.appendChild(row);
     });
     var index = list && bgmSelected ? list.trackIds.indexOf(bgmSelected) : -1;
@@ -4435,6 +4446,7 @@
 
   // ---------- BGM の曲名の変更（Ver. 0.12.2：曲名をダブルクリック、または「名前を変える」） ----------
   var bgmRenaming = false;
+  var lastBgmClick = { id: null, at: 0, title: false };
   function startBgmRename(id) {
     var bt = bgmTracks.get(id);
     if (!bt) return;
@@ -4877,11 +4889,91 @@
     render();
   }
 
+  // ---------- iPad 版 ----------
+  var wakeLock = null;
+  function keepAwake() {
+    if (!navigator.wakeLock || document.visibilityState !== 'visible') return;
+    navigator.wakeLock.request('screen').then(function (l) { wakeLock = l; }).catch(function () { /* 使えなければそのまま */ });
+  }
+
+  function bindIpad() {
+    if (!IS_IPAD) return;
+    document.documentElement.classList.add('is-ipad');
+    // 消音モードでも鳴らす（Safari 16.4 以降）
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { /* 古い iPadOS */ }
+    // 最初のタッチで音の系統を起こす（Safari は操作の中でないと音を出せない）
+    var unlocked = false;
+    document.addEventListener('pointerdown', function () {
+      if (unlocked) return;
+      unlocked = true;
+      audio.ensureContext();
+      bgmAudio.ensureContext();
+    }, true);
+    keepAwake();
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState !== 'visible') return;
+      keepAwake();
+      var playing = !!(current || (bgmNow && bgmNow.voice));
+      var stopped = audio.contextState() !== 'running' || (bgmNow && bgmAudio.contextState() !== 'running');
+      audio.ensureContext();
+      if (bgmNow) bgmAudio.ensureContext();
+      if (playing && stopped) toast('ほかの画面に移っていた間、音が止まっていた可能性があります');
+    });
+    // .ponbak は「ファイル」アプリで選べるように、種類の指定を外す（名前で確かめる）
+    $('importInput').removeAttribute('accept');
+    // 右側の「曲／SE／BGM」へ飛ぶボタン
+    Array.prototype.forEach.call(document.querySelectorAll('[data-side-jump]'), function (b) {
+      b.addEventListener('click', function () {
+        b.blur();
+        var target = $(b.getAttribute('data-side-jump'));
+        if (target) target.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      });
+    });
+    registerWebApp();
+  }
+
+  // ホーム画面のアプリ（オフラインで起動できるように service worker を使う）
+  var swWaiting = null;
+  function registerWebApp() {
+    if (!('serviceWorker' in navigator) || !/^https?:$/.test(location.protocol)) return;
+    navigator.serviceWorker.register('sw.js').then(function (reg) {
+      function waiting(w) {
+        if (!w) return;
+        swWaiting = w;
+        $('webUpdateBtn').hidden = false;
+        toast('新しい版があります。本番が終わったら左上の「新しい版にする」を押してください');
+      }
+      if (reg.waiting && navigator.serviceWorker.controller) waiting(reg.waiting);
+      reg.addEventListener('updatefound', function () {
+        var nw = reg.installing;
+        if (!nw) return;
+        nw.addEventListener('statechange', function () {
+          if (nw.state === 'installed' && navigator.serviceWorker.controller) waiting(nw);
+        });
+      });
+      // 開いている間も、時々新しい版を確かめる（勝手に入れ替えはしない）
+      setInterval(function () { if (!current) reg.update().catch(function () {}); }, 30 * 60 * 1000);
+    }).catch(function () { /* オフラインで初回など */ });
+    var reloading = false;
+    navigator.serviceWorker.addEventListener('controllerchange', function () {
+      if (reloading || !swWaiting) return;
+      reloading = true;
+      location.reload();
+    });
+    $('webUpdateBtn').addEventListener('click', function (e) {
+      e.currentTarget.blur();
+      if (!swWaiting) return;
+      if (current || (bgmNow && bgmNow.voice)) { toast('再生中は入れ替えられません。止めてから押してください'); return; }
+      swWaiting.postMessage('skipWaiting');
+    });
+  }
+
   bind();
   bindSe();
   bindBgm();
   bindUpdate();
   bindCd();
+  bindIpad();
   render();
   init();
   refreshOutputs(true);

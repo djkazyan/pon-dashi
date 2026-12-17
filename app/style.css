@@ -1213,3 +1213,27 @@ button { cursor: pointer; }
 .bgm-row.is-renaming .c-title { display: flex; align-items: center; }
 .bgm-row.is-renaming .rename-input { width: 100%; }
 #bgmModeBtn[aria-pressed="true"] { border-color: #5b9bff; color: #cfe0ff; }
+
+/* ---------- iPad 版（Ver. 0.13.0）：html.is-ipad の時だけ。PC 版には効かない ---------- */
+.side-jump { display: none; }
+html.is-ipad, html.is-ipad body { -webkit-tap-highlight-color: transparent; }
+html.is-ipad body { touch-action: manipulation; -webkit-text-size-adjust: 100%; }
+html.is-ipad button, html.is-ipad .cue-row, html.is-ipad .bgm-row, html.is-ipad .pad { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+/* iPad では出力先を選べない（iPad の出力＝イヤホン端子などにまとめて出る） */
+html.is-ipad .output, html.is-ipad #bgmOutRow, html.is-ipad #bgmOutWarn, html.is-ipad .drop-overlay { display: none !important; }
+html.is-ipad .main { grid-template-columns: minmax(0, 1fr) 320px; gap: 12px; padding: 12px 14px; }
+html.is-ipad .c-check { display: none; }
+html.is-ipad .c-state { flex-basis: 76px; }
+html.is-ipad .c-cue { flex-basis: 118px; }
+html.is-ipad .c-after { flex-basis: 92px; }
+html.is-ipad .btn-small { min-height: 40px; }
+html.is-ipad .side-jump { display: flex; gap: 6px; position: sticky; top: 0; z-index: 6; padding: 0 0 8px; background: var(--bg); }
+html.is-ipad .side-jump .btn { flex: 1 1 0; }
+html.is-ipad .detail-sticky { top: 48px; }
+@media (max-width: 900px) {
+  html.is-ipad .main { grid-template-columns: minmax(0, 1fr); }
+  html.is-ipad .side-jump { position: static; }
+  html.is-ipad .detail-sticky { top: 0; }
+}
+html.is-ipad .cue-table { min-width: 560px; }
+html.is-ipad #detail, html.is-ipad #sePanel, html.is-ipad #bgmPanel { scroll-margin-top: 56px; }
